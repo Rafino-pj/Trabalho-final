@@ -110,7 +110,7 @@ void listarCargas(const Carga *raiz);
 int buscarCargasPorData(const Carga *raiz, const char *diaSaidaCaminhao);
 void liberarArvore(Carga **raiz);
 
-int venderProduto(const ListaProdutos *lista, const Carga *raiz);
+int venderProduto(const ListaProdutos *lista, Carga *raiz);
 
 void gerarRelatorio(const ListaProdutos *listaProdutos,
                     const Fila *filaEntregas,
@@ -712,11 +712,13 @@ static int mostrarCargasCompativeis(const Carga *no, const char *data) {
     return encontradas;
 }
 
-int venderProduto(const ListaProdutos *lista, const Carga *raiz) {
+int venderProduto(const ListaProdutos *lista, Carga *raiz) {
     char entrada[TAM_NOME];
     char data[TAM_DATA];
-    int id, encontradas;
+    int id, idCargaEscolhida, encontradas, confirmar;
     Produto *produto;
+    Carga *cargaDestino;
+    Entrega novaEntrega;
 
     if (lista == NULL) return -1;
 
@@ -757,10 +759,49 @@ int venderProduto(const ListaProdutos *lista, const Carga *raiz) {
     if (encontradas == 0) {
         printf("(nenhuma)\n");
         printf("Nao ha carga disponivel para a data %s.\n", data);
-    } else {
-        printf("\nO produto \"%s\" pode entrar em %d carga(s) acima.\n",
-               produto->nome, encontradas);
+        return 0;
     }
+
+    printf("\nO produto \"%s\" pode entrar em %d carga(s) acima.\n",
+           produto->nome, encontradas);
+
+    if (!lerInteiro("\nDeseja programar a entrega em uma dessas cargas? (1-Sim / 0-Nao): ", &confirmar) || confirmar != 1) {
+        return encontradas;
+    }
+
+    if (!lerInteiro("Informe o ID da carga desejada: ", &idCargaEscolhida)) {
+        return -1;
+    }
+
+    cargaDestino = buscarCarga(raiz, idCargaEscolhida);
+    if (cargaDestino == NULL || strcmp(cargaDestino->diaSaidaCaminhao, data) != 0) {
+        printf("Carga %d nao encontrada ou nao sai na data %s.\n", idCargaEscolhida, data);
+        return -1;
+    }
+
+    if (cargaDestino->qtdEntregas >= MAX_ENTREGAS_CARGA) {
+        printf("A carga %d ja atingiu a capacidade maxima.\n", idCargaEscolhida);
+        return -1;
+    }
+
+    memset(&novaEntrega, 0, sizeof(novaEntrega));
+    novaEntrega.idProduto = produto->id;
+
+    if (!lerString("Nome do destinatario: ", novaEntrega.nomeDestinatario, sizeof(novaEntrega.nomeDestinatario)) ||
+        novaEntrega.nomeDestinatario[0] == '\0') {
+        printf("Nome invalido.\n");
+        return -1;
+    }
+
+    if (!lerString("CPF (11 digitos): ", novaEntrega.cpfDestinatario, sizeof(novaEntrega.cpfDestinatario)) ||
+        !validarCPF(novaEntrega.cpfDestinatario)) {
+        printf("CPF invalido! Digite 11 numeros.\n");
+        return -1;
+    }
+
+    cargaDestino->entregas[cargaDestino->qtdEntregas++] = novaEntrega;
+    printf("Venda concluida! Entrega adicionada diretamente na Carga %d (saida %s).\n",
+           cargaDestino->idCarga, cargaDestino->diaSaidaCaminhao);
 
     return encontradas;
 }
@@ -970,7 +1011,7 @@ static void opcaoEntregasECargas(const ListaProdutos *lista, Fila *fila,
     }
 }
 
-static void opcaoVenderProduto(const ListaProdutos *lista, const Carga *raiz) {
+static void opcaoVenderProduto(const ListaProdutos *lista, Carga *raiz) {
     imprimirCabecalho("VENDA DE PRODUTO");
     venderProduto(lista, raiz);
 }
